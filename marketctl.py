@@ -17,11 +17,11 @@ FAULT_FLAG = BASE_DIR / "inject_fault.flag"
 DR_HOST = "192.168.50.10"
 DR_DB_REMOTE = "/opt/exchange-market-ops-dr/market_ops_dr.db" 
 
-# Pre-market Cboe OSC startup sequence: (step_id, step_name, depends_on, sla_target_ms)
+# Pre-market Exchange OSC startup sequence: (step_id, step_name, depends_on, sla_target_ms)
 STARTUP_STEPS = [
     ("STEP-01-CLOCK", "PTP/NTP Clock & Kernel Socket Check", None, 800),
     ("STEP-02-REFDATA", "Ingest Big-Cap Corporate & Index Reference Data", "STEP-01-CLOCK", 1200),
-    ("STEP-03-FEEDS", "Synchronize VIX Volatility & EOpera Options Feeds", "STEP-02-REFDATA", 1500),
+    ("STEP-03-FEEDS", "Synchronize VIX Volatility & OPRA Options Feeds", "STEP-02-REFDATA", 1500),
     ("STEP-04-GATEWAY", "Arm FIX/BOE Order Entry & Matching Engine", "STEP-03-FEEDS", 1000),
     ("STEP-05-CANARY", "Execute Pre-Market Canary Test Trades (35=D -> 35=8)", "STEP-04-GATEWAY", 1200),
     ("STEP-06-OPEN", "Pre-Open Auction & Market Readiness Sign-Off", "STEP-05-CANARY", 800),
@@ -133,18 +133,18 @@ def execute_step(conn: sqlite3.Connection, run_id: str, step_id: str) -> tuple[b
                 (utc_now(),),
             )
             conn.commit()
-            return False, 14, "VIX <-> EOpera watermark drift 42.5ms (15 seq gap > 5.0ms SLA)"
+            return False, 14, "VIX <-> OPRA watermark drift 42.5ms (15 seq gap > 5.0ms SLA)"
         now = utc_now()
         conn.execute(
             "INSERT OR REPLACE INTO feed_sync_state VALUES ('VIX_FEED', 482910, 482910, 1.2, 'IN_SYNC', ?)",
             (now,),
         )
         conn.execute(
-            "INSERT OR REPLACE INTO feed_sync_state VALUES ('EOPERA_OPRA', 9914205, 9914205, 1.8, 'IN_SYNC', ?)",
+            "INSERT OR REPLACE INTO feed_sync_state VALUES ('OPRA_OPRA', 9914205, 9914205, 1.8, 'IN_SYNC', ?)",
             (now,),
         )
         conn.commit()
-        return True, 0, "VIX (seq 482910) & EOpera (seq 9914205) synchronized (drift 1.2ms / 1.8ms)"
+        return True, 0, "VIX (seq 482910) & OPRA (seq 9914205) synchronized (drift 1.2ms / 1.8ms)"
 
     if step_id == "STEP-04-GATEWAY":
         if fault.startswith("GATEWAY"):
@@ -168,7 +168,7 @@ def execute_step(conn: sqlite3.Connection, run_id: str, step_id: str) -> tuple[b
         return True, 0, "2/2 FIX canary orders (BUY/SELL 100 ZVZZT @ 100.00) filled in <=4ms; book flat"
 
     if step_id == "STEP-06-OPEN":
-        return True, 0, "All pre-market Cboe OSC gates passed -> MARKET READY FOR BELL"
+        return True, 0, "All pre-market Exchange OSC gates passed -> MARKET READY FOR BELL"
 
     return False, 1, "Unknown step"
 
@@ -249,7 +249,7 @@ def cmd_status(conn: sqlite3.Connection, run_id: str | None = None) -> int:
         "SELECT run_id, started_at, active_site, status FROM market_runs WHERE run_id=?",
         (target,),
     ).fetchone()
-    print(f"\n=== Cboe OSC Market Run: {r[0]} | Site: {r[2]} | State: {r[3]} ===")
+    print(f"\n=== Exchange OSC Market Run: {r[0]} | Site: {r[2]} | State: {r[3]} ===")
     print(f"{'STEP ID':<17} {'STATUS':<18} {'RC':<4} {'DUR/SLA':<13} {'DETAIL'}")
     print("-" * 105)
     for row in conn.execute(
@@ -307,7 +307,7 @@ def cmd_replicate(conn: sqlite3.Connection) -> int:
         "MARKET_DR_SYNC",
         run_id,
         "PRIMARY_DEBIAN",
-        f"Replicated VIX/EOpera & refdata snapshot to DR_DC1 ({DR_HOST}) in {lag_ms}ms",
+        f"Replicated VIX/OPRA & refdata snapshot to DR_DC1 ({DR_HOST}) in {lag_ms}ms",
         severity="INFO",
         extra={"replication_ms": lag_ms},
     )
