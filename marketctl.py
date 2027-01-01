@@ -206,6 +206,14 @@ def run_sequence(conn: sqlite3.Connection, run_id: str) -> int:
         )
         if not ok:
             blocked = True
+            emit_market_event(
+                "MARKET_GATE_HOLD",
+                run_id,
+                "PRIMARY_DEBIAN",
+                f"Pre-market gate {step_id} failed (RC={rc}): {detail}",
+                severity="HIGH",
+                extra={"step_id": step_id, "rc": rc},
+            )
 
     overall = "PREOPEN_HOLD" if blocked else "MARKET_OPEN_READY"
     conn.execute("UPDATE market_runs SET status=? WHERE run_id=?", (overall, run_id))
